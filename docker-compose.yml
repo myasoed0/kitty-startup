@@ -1,22 +1,70 @@
 services:
-  backend:
+  python:
     build: ./backend
     restart: unless-stopped
+    volumes:
+      - backend_socket:/run/backend
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import socket; s=socket.socket(socket.AF_UNIX); s.settimeout(2); s.connect('/run/backend/backend.sock'); s.close()"
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  backend:
+    build: ./backend-nginx
+    restart: unless-stopped
     expose:
-      - "3001"
+      - "3000"
+    volumes:
+      - backend_socket:/run/backend
+    depends_on:
+      python:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/health || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
 
   frontend:
     build: ./frontend
     restart: unless-stopped
-    expose:
-      - "3000"
+    environment:
+      BACKEND_URL: "http://backend:3000"
+      SOCKET_PATH: "/run/frontend/frontend.sock"
+    volumes:
+      - frontend_socket:/run/frontend
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "const net=require('node:net'); const s=net.connect('/run/frontend/frontend.sock'); s.on('connect',()=>{s.end();process.exit(0)}); s.on('error',()=>process.exit(1));"
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
 
   nginx:
     build: ./nginx
     restart: unless-stopped
     ports:
       - "80:80"
+    volumes:
+      - frontend_socket:/run/frontend:ro
     depends_on:
-      - frontend
+      frontend:
+        condition: service_healthy
+
+volumes:
+  frontend_socket:
+  backend_socket:

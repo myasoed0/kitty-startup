@@ -1,13 +1,14 @@
 {
-    "name": "hw",
+    "name": "kitty-frontend",
     "version": "1.0.0",
-    "author": "Slava Fedorov <slava@fuodorov.ru>",
+    "private": true,
     "dependencies": {
-        "express": "latest",
-        "jade": "latest"
+        "express": "^4.21.2",
+        "jade": "^1.11.0"
     },
     "devDependencies": {
         "@types/express": "^4.17.21",
+        "@types/node": "^22.15.30",
         "typescript": "^5.5.3"
     },
     "scripts": {
