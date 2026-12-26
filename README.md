@@ -1,23 +1,11 @@
-# Практическое задание: «Котики в мир»
-
-## Исходные требования
-
-- Разделить проект на frontend и backend.
-- Создавать отдельные Docker-образы для приложений.
-- Запускать систему через `docker compose`.
-- Сделать страницу доступной по `http://localhost`.
-- Обеспечить получение изображения котика через backend API.
-- Направлять внешний HTTP-трафик через Nginx.
-- Соединять Nginx с приложениями через Unix domain sockets; не публиковать внутренние сервисы наружу.
-
-## Реализованная архитектура
+# Приложение «Котики в мир»
 
 ## Архитектура
 
 ```text
 Браузер
   |
-  | HTTP :80 (единственный опубликованный порт)
+  | HTTP :80
   v
 Frontend Nginx (nginx)
   |
@@ -26,7 +14,7 @@ Frontend Nginx (nginx)
 Node.js / Express (frontend)
   |
   | HTTP GET http://backend:3000/cat_get
-  | (TCP-сокет внутри Docker network)
+  | TCP-соединение внутри Docker network
   v
 Backend Nginx (backend, :3000)
   |
@@ -34,16 +22,18 @@ Backend Nginx (backend, :3000)
   v
 Python / Flask / Gunicorn (python)
   |
-  | HTTPS-запрос
+  | HTTPS
   v
 TheCatAPI
 ```
 
-Named volumes `frontend_socket` и `backend_socket` разделяют Unix-сокеты между соответствующими парами контейнеров. Порты Node.js, backend Nginx и Python не публикуются на хост. Снаружи доступен только frontend Nginx на порту 80.
+Frontend Nginx передаёт запросы приложению Node.js через Unix-сокет. Node.js запрашивает изображение через Backend Nginx по адресу `http://backend:3000/cat_get`. Backend Nginx передаёт запрос Python-приложению через второй Unix-сокет.
+
+Unix-сокеты расположены в именованных Docker volumes `frontend_socket` и `backend_socket`. На хост опубликован только порт `80` frontend Nginx; остальные сервисы доступны только внутри Docker network.
 
 ## Запуск
 
-Из корневой папки проекта:
+Из корневой папки проекта выполните:
 
 ```bash
 docker compose build
@@ -51,33 +41,29 @@ docker compose up -d
 docker compose ps
 ```
 
-Откройте <http://localhost>. Для просмотра журналов:
+Откройте <http://localhost> в браузере.
+
+Просмотр логов:
 
 ```bash
 docker compose logs -f
 ```
 
-Остановка:
+Остановка контейнеров:
 
 ```bash
 docker compose down
 ```
 
-## Проверка маршрута backend
+## Сервисы
 
-Backend Nginx доступен другим контейнерам по адресу `http://backend:3000`. Endpoint `GET /cat_get` возвращает URL изображения в виде обычного текста. Сам backend Nginx передаёт этот запрос Python-приложению через Unix-сокет.
+| Сервис Compose | Назначение |
+|---|---|
+| `nginx` | Внешний Nginx, принимает HTTP-запросы на порту 80 |
+| `frontend` | Node.js / Express, формирует HTML-страницу |
+| `backend` | Внутренний Nginx, принимает запросы на порту 3000 внутри Docker network |
+| `python` | Flask / Gunicorn, получает URL изображения через TheCatAPI |
 
-## Сервисы Compose
+## Примечание
 
-| Сервис | Назначение | Внешний порт |
-|---|---|---|
-| `nginx` | Внешний Nginx для frontend | `80:80` |
-| `frontend` | Node.js / Express | Нет |
-| `backend` | Внутренний Nginx для backend API | Нет; только Docker network, порт 3000 |
-| `python` | Flask / Gunicorn | Нет |
-
-## Примечания
-
-- Для получения изображения требуется доступ к `api.thecatapi.com` из контейнера Python.
-- `docker compose down` сохраняет named volumes. Для полного удаления сокетов вместе с volumes используйте `docker compose down -v`.
-- Каталоги сокетов доступны обоим соответствующим контейнерам через named volumes; сокеты создаются приложениями при запуске.
+Для получения изображений контейнеру `python` необходим доступ к `api.thecatapi.com`.
